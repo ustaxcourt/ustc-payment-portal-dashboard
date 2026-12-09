@@ -27,41 +27,43 @@ enough context that the next person doesn't have to re-derive the decision.
 
 ## Deferred upgrades
 
-### next 15.5.29 → 16.5.1 — deferred (2026-07-27, re-checked 2026-12-09: reason changed, needs a ticket)
+### next 15.5.29 → 16.5.1 — deferred as a migration (2026-07-27, reason revised 2026-12-09)
 
 - **Current:** `15.5.29` (pinned exactly, not a range). **Available latest:** `16.5.1`.
-- **Reason:** AWS Amplify Hosting — the hosting target chosen for this app — documents
-  Next.js support through version 15. Next 16 is not officially supported, and the
-  Amplify Hosting issue tracker carries a concrete failure for it: _"Next.js 16.1 build
-  fails with EEXIST error: Turbopack creates symlinks in `.next/node_modules` that
-  Amplify bundler cannot handle,"_ plus open reports of WEB_COMPUTE builds stuck in
-  provisioning and SSR compute hangs. We were exposed to that failure by default: Next 16
-  makes Turbopack the default build engine, so a plain `next build` produced
-  `▲ Next.js 16.x (Turbopack)` with no opt-in. On the 15.5.x line the build runs on
-  webpack.
-- **Plan:** Upgrade when Amplify documents Next 16 support and the Turbopack bundler
-  issue is closed. Pinned exactly rather than `^15` so the major cannot drift in
-  through a lockfile refresh. **This pin is contingent on the Amplify hosting decision
-  (ADR 0001 open question 3); if the team selects OpenNext instead, re-evaluate rather
-  than assuming the pin is still required.**
-- **Re-checked 2026-10-21:** The Amplify Hosting docs still state support for apps
-  "built with Next.js versions up through Next.js 15", and compute-managed SSR for
-  "versions 12 through 15". No Next 16 support has been announced. `15.5.28` is
-  still the newest 15.5.x (the `backport` dist-tag).
-- **Re-checked 2026-12-09 — the original reason no longer holds:** the Amplify
-  Hosting [Next.js support
-  page](https://docs.aws.amazon.com/amplify/latest/userguide/ssr-amplify-support.html)
-  now says Amplify "supports Next.js through a single adapter that works across all
-  supported Next.js versions (15.5.15 and later, with 16.2 and later recommended)."
-  The upgrade is still deferred because it is a major migration, not a dependency
-  bump: Turbopack becomes the default builder, the page documents
-  `middleware.ts` → `proxy.ts` and `revalidateTag` changes between 15.5 and 16.2,
-  and the Turbopack `EEXIST` symlink issue above has not been re-verified on an
-  Amplify build. It should be planned and verified on a branch preview build under
-  its own ticket (to be cut; PO to be notified). Re-test the TypeScript 7 entry
-  below at the same time.
+- **Reason:** Moving to Next 16 is a migration, not a dependency bump, so it is too
+  big for a dependency-update ticket. Amplify Hosting now supports it (see History),
+  but three things have to be changed and verified on an Amplify build:
+  - Next 16 makes Turbopack the default build engine, so a plain `next build`
+    produces `▲ Next.js 16.x (Turbopack)` with no opt-in. On 15.5.x the build runs
+    on webpack. The Amplify issue _"Next.js 16.1 build fails with EEXIST error:
+    Turbopack creates symlinks in `.next/node_modules` that Amplify bundler cannot
+    handle"_ has not been re-verified against Amplify's current adapter.
+  - The [Amplify Next.js support
+    page](https://docs.aws.amazon.com/amplify/latest/userguide/ssr-amplify-support.html)
+    documents behavior that changes between 15.5 and 16.2: `proxy.ts` (the Next 16
+    replacement for `middleware.ts`, which is this app's auth gate) only works on
+    16.2 and later, and `revalidateTag` semantics differ.
+  - The TypeScript 7 deferral below is tied to Next 15's `next.config.ts` loader, so
+    it should be re-tested in the same change.
+- **Plan:** Do the migration under its own ticket (to be cut; PO to be notified),
+  targeting 16.2 or later as Amplify recommends, and verify it on a branch preview
+  build before merging. Until then the pin stays exact rather than `^15` so the
+  major cannot drift in through a lockfile refresh, and 15.5.x security patches are
+  taken promptly (see Note). **This pin is contingent on the Amplify hosting
+  decision (ADR 0001 open question 3); if the team selects OpenNext instead,
+  re-evaluate rather than assuming the pin is still required.**
+- **History:**
+  - **2026-07-27 to 2026-10-21:** deferred because Amplify Hosting documented Next.js
+    support only "up through Next.js 15" (compute-managed SSR for "versions 12
+    through 15"), and its issue tracker carried the Turbopack `EEXIST` failure above
+    plus open reports of WEB_COMPUTE builds stuck in provisioning and SSR compute
+    hangs.
+  - **2026-12-09:** that reason no longer holds. The Amplify support page now says
+    Amplify "supports Next.js through a single adapter that works across all
+    supported Next.js versions (15.5.15 and later, with 16.2 and later
+    recommended)." Re-scoped to the migration described above.
 - **Note:** Staying on 15.x is not the same as staying still. PAY-494 moved
-  15.5.26 → 15.5.28 within the pin, and the 2026-12-07 dependency update moved
+  15.5.26 → 15.5.28 within the pin, and PAY-518 moved
   15.5.28 → 15.5.29 (2026-11-03, the `backport` dist-tag). 15.5.29 fixes three
   moderate advisories: GHSA-7qx7-33qx-rqx2 (SVG rejection bypass in the image
   optimizer, in scope for the same `_next/image` reason as below),
@@ -222,9 +224,16 @@ enough context that the next person doesn't have to re-derive the decision.
     in one `.next/server/chunks/` file. That chunk is referenced only by that
     `new Worker(…)` call, which runs on an Export click in the browser, never
     during SSR. Node has no global `Worker`, so the chunk is never loaded on the server.
-- **How to check:** after `npm run build`, `grep -rl unzipper .next/static` returns
-  nothing. In `.next/server`, the only chunk containing `exceljs` should be the one
-  referenced by `new Worker(new URL(…))` in `.next/server/app/page.js`.
+- **How to check:** after `npm run build`, search for `unzipper`'s code rather than
+  its name. Webpack drops package names from the bundle, so `grep unzipper` finds
+  nothing even where the code is present. `forceStream` (unzipper's `Parse` option,
+  which `exceljs`'s reader passes) and `fstream` (an `unzipper` dependency) do
+  survive:
+  - `grep -rlE 'forceStream|fstream' .next/static` returns nothing.
+  - `grep -rlE 'forceStream|fstream' .next/server --include=*.js` returns exactly
+    one chunk, `.next/server/chunks/<id>.js`.
+  - `grep -oE 'new Worker\(new URL\([^)]*\)' .next/server/app/page.js` shows
+    `c.u(<id>)` with that same chunk id. It is the only reference to the chunk.
 - **Revisit:** On each dependency update. Remove this entry when `exceljs`
   releases on `unzipper >= 0.12.4`, or when it is replaced (an evaluation of a
   maintained Excel library needs a ticket; PO to be notified).
