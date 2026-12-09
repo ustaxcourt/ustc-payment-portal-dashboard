@@ -297,7 +297,7 @@ enough context that the next person doesn't have to re-derive the decision.
   `root`/`cwd` path contains braces". Affects `glob <= 14.0.5`; fixed in `14.0.6`.
 - **Reason it can't be fixed now:** `glob@7.2.3` reaches us only through
   `exceljs@4.4.0`: `archiver@5` → `archiver-utils` → `glob`, and `unzipper@0.10` →
-  `rimraf@2` → `glob`. The fix is seven majors away, and `archiver-utils@2`/`rimraf@2`
+  `fstream@1` → `rimraf@2` → `glob`. The fix is seven majors away, and `archiver-utils@2`/`rimraf@2`
   use the `glob@7` callback API, so an override would break them. `npm audit`
   again offers only `exceljs@1.7.0`.
 - **Mitigation:** The vulnerable path needs a filesystem glob with an absolute
