@@ -37,7 +37,9 @@ enough context that the next person doesn't have to re-derive the decision.
     produces `▲ Next.js 16.x (Turbopack)` with no opt-in. On 15.5.x the build runs
     on webpack. The Amplify issue _"Next.js 16.1 build fails with EEXIST error:
     Turbopack creates symlinks in `.next/node_modules` that Amplify bundler cannot
-    handle"_ has not been re-verified against Amplify's current adapter.
+    handle"_ (aws-amplify/amplify-hosting#4074) was closed as completed on
+    2026-02-17, but users reported the same failure on Next 16.2.9 as late as
+    2026-07-03, so it has to be re-verified against Amplify's current adapter.
   - The [Amplify Next.js support
     page](https://docs.aws.amazon.com/amplify/latest/userguide/ssr-amplify-support.html)
     documents behavior that changes between 15.5 and 16.2: `proxy.ts` (the Next 16
@@ -53,36 +55,46 @@ enough context that the next person doesn't have to re-derive the decision.
   decision (ADR 0001 open question 3); if the team selects OpenNext instead,
   re-evaluate rather than assuming the pin is still required.**
 - **History:**
-  - **2026-07-27 to 2026-10-21:** deferred because Amplify Hosting documented Next.js
+  - **2026-07-27 to 2026-11-09:** deferred because Amplify Hosting documented Next.js
     support only "up through Next.js 15" (compute-managed SSR for "versions 12
     through 15"), and its issue tracker carried the Turbopack `EEXIST` failure above
     plus open reports of WEB_COMPUTE builds stuck in provisioning and SSR compute
-    hangs.
+    hangs. From 2026-11-09 the deferral rested on the documented support alone.
   - **2026-12-09:** that reason no longer holds. The Amplify support page now says
     Amplify "supports Next.js through a single adapter that works across all
     supported Next.js versions (15.5.15 and later, with 16.2 and later
-    recommended)." Re-scoped to the migration described above.
-- **Note:** Staying on 15.x is not the same as staying still. PAY-494 moved
-  15.5.26 → 15.5.28 within the pin, and PAY-518 moved
-  15.5.28 → 15.5.29 (2026-11-03, the `backport` dist-tag). 15.5.29 fixes three
-  moderate advisories: GHSA-7qx7-33qx-rqx2 (SVG rejection bypass in the image
-  optimizer, in scope for the same `_next/image` reason as below),
-  GHSA-f3mh-rxg3-f5g2 (HttpOnly cookie exposure through an internal response header
-  on Edge runtime routes; `src/middleware.ts` runs on the Edge runtime in Next 15)
-  and GHSA-pc58-hwjq-p385 (cross-client response injection in self-hosted apps that
-  forward fetched responses). 15.5.28 (2026-10-14) is a security release:
-  GHSA-2464-fhr4-w9xw (critical, unauthenticated RCE in the Image Optimization API
-  when processing SVGs) and GHSA-p3m5-59mp-jv5r (high, App Router Server Actions
-  DoS). This app is in scope for the first: `src/app/page.tsx` uses `next/image`,
-  and `src/middleware.ts` excludes `_next/image` from the auth gate, so the
-  optimizer endpoint is reachable without login. Patch releases on the 15.5 line should continue
-  to be taken promptly while Next 16 remains deferred.
+    recommended)." Re-scoped to the migration described above. `15.5.29` is still
+    the newest 15.5.x (the `backport` dist-tag).
+- **Note:** Staying on 15.x is not the same as staying still. Patch releases on
+  the 15.5 line should continue to be taken promptly while Next 16 remains
+  deferred.
+  - **15.5.28 (2026-10-14, PAY-494):** GHSA-2464-fhr4-w9xw (critical,
+    unauthenticated RCE in the Image Optimization API when processing SVGs) and
+    GHSA-p3m5-59mp-jv5r (high, App Router Server Actions DoS). This app is in scope
+    for the first: `src/app/page.tsx` uses `next/image`, and `src/middleware.ts`
+    excludes `_next/image` from the auth gate, so the optimizer endpoint is
+    reachable without login.
+  - **15.5.29 (2026-11-03, PAY-507):** three moderate advisories. When PAY-507
+    took this patch they were published only on the Next.js repository, so
+    `npm audit` did not flag them. By 2026-12-09 they had reached the global
+    advisory database, and `npm audit` lists all three against `next@15.5.28`.
+    - GHSA-7qx7-33qx-rqx2 (SVG rejection bypass in image optimization): **in
+      scope**, for the same reason as GHSA-2464-fhr4-w9xw.
+    - GHSA-pc58-hwjq-p385 (response desync when a route handler returns a fetched
+      upstream response unchanged): **not in scope**. `src/app/api/transactions`
+      and `src/app/api/totals` read the upstream body and build a new
+      `NextResponse`, so upstream framing never reaches the client.
+    - GHSA-f3mh-rxg3-f5g2 (HttpOnly cookies duplicated into an internal header
+      when an Edge runtime route handler sets them through `NextResponse`): **not
+      in scope**. No route handler sets `runtime = "edge"`. The session cookie is
+      set by the NextAuth handler on the Node runtime, and `src/middleware.ts` only
+      reads it.
 
 ### typescript 5.9.3 → 7.0.2 — deferred (2026-09-17, re-confirmed 2026-12-09)
 
 - **Current:** `^5.9.3`. **Available latest:** `7.0.2`.
 - **Reason:** TypeScript 7 is the native port, and it breaks `next build` on
-  Next 15.5 (first seen on 15.5.25, still failing on 15.5.28). `tsc --noEmit` and the full unit suite both pass on 7.0.2, so the
+  Next 15.5 (first seen on 15.5.25, still failing on 15.5.29). `tsc --noEmit` and the full unit suite both pass on 7.0.2, so the
   app's own types are fine — but Next loads `next.config.ts` through the TypeScript
   compiler API, and against 7.x that path throws:
 
@@ -99,8 +111,9 @@ enough context that the next person doesn't have to re-derive the decision.
   On the same tree with `typescript@5.9.3`, `next build` loads `next.config.ts` and
   proceeds to compile.
 
-- **Re-checked 2026-12-09:** Same failure on `next@15.5.29` with `typescript@7.0.2`
-  (still the latest). Re-test it as part of the Next 16 migration above.
+- **Re-checked 2026-11-09 and 2026-12-09:** Same failure on `next@15.5.29` with
+  `typescript@7.0.2` (still the latest). Re-test it as part of the Next 16
+  migration above.
 
 - **Plan:** Revisit when Next.js supports the TypeScript 7 compiler API for
   `next.config.ts` loading. Tied to the Next 16 entry above: check both together,
@@ -117,10 +130,51 @@ enough context that the next person doesn't have to re-derive the decision.
   `.npmrc` `engine-strict`), and Amplify runs the app on the Node major it was
   built with (Node.js version support for Next.js apps). Before 2026-10-22 it
   skipped this and built on the image default, Node 22.18.0. Only the major
-  carries over; see the Node.js runtime entry under
-  [Accepted vulnerabilities](#accepted-vulnerabilities). Installing Node 26 type
+  carries over, and AWS picks the patch version. Installing Node 26 type
   definitions against a Node 24 runtime would let the typechecker accept APIs
   that do not exist in production, which is worse than being a major behind.
+- **Runtime patch check:** Because AWS picks the patch, a Node security release
+  is not fixed in production when `.nvmrc` moves. AWS's rollout of 24.22.1 lagged
+  the 2026-10-21 release (aws-amplify/amplify-hosting#4111). `src/instrumentation.ts`
+  logs `[dashboard] Node.js runtime v24.x.y` once per server start, so list the
+  versions seen in the last week with:
+
+  ```sh
+  aws logs filter-log-events --no-cli-pager \
+    --log-group-name /aws/amplify/<app-id> \
+    --filter-pattern '"Node.js runtime"' \
+    --start-time $(( ($(date +%s) - 7*86400) * 1000 )) \
+    --query 'events[].message' --output text | tr '\t' '\n' | sort -u
+  ```
+
+  If any version is older than the fix, add an entry under
+  [Accepted vulnerabilities](#accepted-vulnerabilities) until AWS catches up.
+  On 2026-11-09 the dev app logged only `v24.22.2`, which closed the
+  October 2026 entry. That check covered dev alone: stg and prod have never
+  completed an Amplify build, so they serve no SSR traffic and log no runtime
+  version. Run the same check against their app IDs once they go live.
+- **Node 24.22.3 security release (2026-11-11, PAY-508):** `.nvmrc` moved from
+  `24.22.1` to `24.22.3`, the 24.x fix in the November 2026 Node.js security
+  release (16 CVEs affecting 24.x, 7 of them high; also updates bundled llhttp,
+  undici and sqlite). Release notes:
+  <https://nodejs.org/en/blog/vulnerability/november-2026-security-releases>. The
+  high-severity items concern the HTTP/2 and TLS server stacks (for example
+  CVE-2026-123863 remote crash via HTTP/2 abort, CVE-2026-123864 HTTPS
+  use-after-free, CVE-2026-123872 TLS 1.2 renegotiation bypassing client-certificate
+  auth). Most only matter if the app terminates HTTP/2 or TLS itself. Here Amplify
+  fronts the Node server, so exposure is probably limited, but we take the patch
+  anyway. `.nvmrc` governs only local dev, CI, and amplify build: production runs whatever patch AWS
+  provides. Dev logged `v24.22.2` on 2026-11-09, but the runtime check above showed
+  `v24.22.3` on dev on 2026-11-25, so this release needed no Accepted vulnerabilities
+  entry. Run the check against stg and prod too, as it only covered dev.
+  `engines` is bumped to `>=24.22.3` to keep devs off vulnerable versions.
+- **Node 24.24.0 security release (2026-12-09, PAY-518):** `.nvmrc` and `engines`
+  moved from `24.22.3` to `24.24.0`, the 24.x fix in the December 2026 Node.js
+  security release (16 CVEs affecting 24.x, 4 of them high; also updates bundled
+  OpenSSL, undici, llhttp and zstd). Release notes:
+  <https://nodejs.org/en/blog/vulnerability/december-2026-security-releases>. It was
+  published the same day, so AWS has not had time to roll it out: see the Accepted
+  vulnerabilities entry for the runtime until the check above shows `v24.24.0`.
 - **Plan:** Bump in lockstep with the Node runtime, not on its own. When this app
   moves to Node 26, move `@types/node` with it in the same change.
 
@@ -190,15 +244,14 @@ enough context that the next person doesn't have to re-derive the decision.
   which is currently deferred (see Deferred upgrades). This is also the only reason
   `npm audit` still lists `next` itself (moderate): GHSA-4jqv-mc3x-m676 and
   GHSA-mcj8-r9mp-w47p (SSG/ISR cache poisoning) were resolved by the move to
-  `next@15.5.28` on 2026-10-14, and GHSA-7qx7-33qx-rqx2, GHSA-f3mh-rxg3-f5g2 and
-  GHSA-pc58-hwjq-p385 by the move to `next@15.5.29` on 2026-12-09.
+  `next@15.5.28` on 2026-10-14.
 - **Mitigation:** All four advisories require attacker-controlled CSS reaching
   the compiler. This application compiles only first-party CSS during CI/build
   and does not process user-supplied stylesheets.
 - **Revisit:** Re-test whenever a new 15.5.x patch is released or when the
   deferred Next 16 upgrade is revisited. Remove this entry once Next ships a
-  patched bundled PostCSS version. Re-confirmed 2026-12-09 on `next@15.5.29`:
-  still `8.4.31`.
+  patched bundled PostCSS version. Re-confirmed 2026-12-09: still `8.4.31` in
+  `next@15.5.29`.
 
 ### GHSA-2756-j7rr-9464 — unzipper@0.10.14 (high) (2026-12-09)
 
@@ -254,108 +307,45 @@ enough context that the next person doesn't have to re-derive the decision.
   copy described in the `unzipper` entry applies, and it is never loaded.
 - **Revisit:** Together with the `unzipper` entry above.
 
-### CVE-2026-106069, CVE-2026-106072, CVE-2026-105483, CVE-2026-105482, CVE-2026-111497, CVE-2026-105481, CVE-2026-106074, CVE-2026-106073 — node@<24.22.1 on the Amplify SSR runtime (high) (2026-10-22)
+### Node.js December 2026 security release — node@<24.24.0 on the Amplify SSR runtime (high) (2026-12-09)
 
-- **Advisory:** [Node.js October 21, 2026 security
-  releases](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases).
-  Fixed in 24.22.1. Severities are from the advisory, not the release notes, which
-  group CVE-2026-106069 and CVE-2026-106072 under one "High" line:
-  - CVE-2026-106069 (high): TLS hostname bypass when the host loosely resolves to an IP.
-  - CVE-2026-105483 (high): TLS hostname bypass for IPs written in fullwidth digits.
-  - CVE-2026-105482 (high): `dns.resolve` truncates names containing a NUL character.
-  - CVE-2026-111497 (high): Brotli decoder out-of-bounds write permits remote code execution.
-  - CVE-2026-106072 (medium): DNS SANs can authenticate non-canonical IPv4 endpoints.
-  - CVE-2026-105481 (medium): a keep-alive socket can process a response written
-    before its request was sent.
-  - CVE-2026-106074 (medium): `crypto` random caches are saved into startup snapshots
-    and single executable applications.
-  - CVE-2026-106073 (low): Permission Model bypass with `fs.realpathSync`.
-- **Reason it can't be fixed now:** `.nvmrc`, `engines` and `amplify.yml` put the
-  build on 24.22.1 or later (24.24.0 since 2026-12-09), and the build fails on
-  anything older. The SSR compute runtime is
-  different: Amplify picks it by the build's Node **major** only
-  ([Node.js version support for Next.js
-  apps](https://docs.aws.amazon.com/amplify/latest/userguide/node-version-support-ssr.html)),
-  and AWS chooses the patch version. Until AWS rolls 24.22.1 out to its Node 24
-  runtime, the deployed app can still be exposed to these CVEs. We have no setting to
-  force a patch version.
-- **Mitigation:**
-  - **TLS, DNS and HTTP (CVE-2026-106069, -105483, -106072, -105482, -105481):**
-    all affect outbound connections. Browsers reach the app through Amplify Hosting's
-    CloudFront distribution, which terminates TLS, so the Next.js server has no TLS
-    listener of its own. The server's outbound calls go only to fixed, first-party
-    hostnames: the payment-portal backend (SigV4-signed), Microsoft Entra ID, and the
-    AWS credential endpoints used for signing. It never resolves or connects to
-    user-supplied hosts or IP literals.
-  - **Brotli (CVE-2026-111497):** this is the one that matters. Server-side `fetch`
-    decompresses `br` response bodies automatically, but only from the first-party
-    endpoints above. Exploiting it would need one of those upstreams to be
-    compromised first. It is the main reason to confirm AWS's rollout promptly.
-  - **Not affected:** CVE-2026-106074 needs a Node startup snapshot or single
-    executable application, and the app uses neither. Its one `crypto.randomUUID()`
-    call (`src/components/ui/toast-context.tsx`) runs in the browser. CVE-2026-106073
-    needs the Node permission model, which the app does not enable.
-- **How to check:** Amplify build logs show only the _build_ Node version.
-  `src/instrumentation.ts` logs the _runtime_ version once per server start, as
-  `[dashboard] Node.js runtime v24.x.y`. Search the app's `/aws/amplify/<app-id>`
-  CloudWatch log group for that line.
-- **Revisit:** On each dependency update. Remove this entry once AWS's Node 24 SSR
-  runtime is confirmed to be on 24.22.1 or later.
-
-### Node.js November and December 2026 security releases — node@<24.24.0 on the Amplify SSR runtime (high) (2026-12-09)
-
-- **Advisories:** [November 11, 2026 security
-  releases](https://nodejs.org/en/blog/vulnerability/november-2026-security-releases)
-  (fixed in 24.22.3) and [December 9, 2026 security
-  releases](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases)
-  (fixed in 24.24.0). Severities are from those posts. Summaries are short; read the
-  posts for detail.
-  - **November, high:** CVE-2026-123863, CVE-2026-123865, CVE-2026-123866,
-    CVE-2026-123874 (HTTP/2 session and stream lifetime bugs, including a
-    use-after-free); CVE-2026-123864 (zero-length TLS write re-enters the HTTP
-    parser); CVE-2026-126051 (remotely triggerable TLS server crash);
-    CVE-2026-123872 (TLS 1.2 renegotiation changes `servername`, bypassing
-    client-certificate auth).
-  - **November, medium:** CVE-2026-123828, CVE-2026-123868, CVE-2026-123875
-    (HTTP/2); CVE-2026-123867 (SNI context CA fallback); CVE-2026-123871 (proxy
-    credentials in error messages); CVE-2026-123877 (`https.Agent` TLS session reuse
-    across policies).
-  - **November, low:** CVE-2026-123829, CVE-2026-106071 (Permission Model);
-    CVE-2026-123862 (zlib `params()` after `destroy()`).
-  - **December, high:** CVE-2026-143941 (HTTP/2 `respondWithFD()` use-after-free);
+- **Advisory:** [December 9, 2026 security
+  releases](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases),
+  fixed in 24.24.0. Severities are from that post; summaries are short, so read the
+  post for detail.
+  - **High:** CVE-2026-143941 (HTTP/2 `respondWithFD()` use-after-free);
     CVE-2026-143942 (renegotiated client certificate leaves `socket.authorized`
     true); CVE-2026-143943 (incomplete fix for CVE-2026-106072: bracketed IPv6 skips
     IP SAN matching); CVE-2026-143948 (PEM key with DEK-Info headers blocks the
     event loop).
-  - **December, medium:** CVE-2026-143884, CVE-2026-143936 (HTTP/2);
-    CVE-2026-144275 (incomplete fix for CVE-2026-123871); CVE-2026-143937,
-    CVE-2026-143938, CVE-2026-143940, CVE-2026-143947 (TLS server SNI, PSK, CRL and
-    session-cache policy); CVE-2026-144276, CVE-2026-144277 (client hostname
-    verification skipped on session reuse or resume); CVE-2026-143949
-    (`net.Server` `blockList` dropped on Worker transfer); CVE-2026-144283 (request
-    handler still runs after the socket is destroyed).
-  - **December, low:** CVE-2026-123873 (heap snapshot written outside
-    `--allow-fs-write`).
+  - **Medium:** CVE-2026-143884, CVE-2026-143936 (HTTP/2); CVE-2026-144275
+    (incomplete fix for CVE-2026-123871: proxy credentials in error messages);
+    CVE-2026-143937, CVE-2026-143938, CVE-2026-143940, CVE-2026-143947 (TLS server
+    SNI, PSK, CRL and session-cache policy); CVE-2026-144276, CVE-2026-144277
+    (client hostname verification skipped on session reuse or resume);
+    CVE-2026-143949 (`net.Server` `blockList` dropped on Worker transfer);
+    CVE-2026-144283 (request handler still runs after the socket is destroyed).
+  - **Low:** CVE-2026-123873 (heap snapshot written outside `--allow-fs-write`).
 - **Reason it can't be fixed now:** the build is on 24.24.0 (`.nvmrc`, `engines`),
-  but as in the October entry above, AWS chooses the SSR runtime's patch version.
-  Until AWS rolls 24.24.0 out to its Node 24 runtime, the deployed app can still be
-  exposed.
+  but AWS chooses the SSR runtime's patch version (see the runtime patch check in
+  the `@types/node` entry). Until AWS rolls 24.24.0 out to its Node 24 runtime, the
+  deployed app can still be exposed.
 - **Mitigation:**
   - **HTTP/2 and TLS server issues (most of the list):** the Next.js server has no
-    TLS listener and no HTTP/2 server. CloudFront terminates TLS in front of it
-    (see the October entry). The app does not use `http2`, `tls`, `https.Agent`,
-    SNI contexts, PSK, CRLs or session caches directly.
-  - **TLS client issues (CVE-2026-143943, -144276, -144277, -123877, -123864):**
-    outbound HTTPS goes only to the fixed first-party hosts listed in the October
-    entry, never to user-supplied hosts or IP literals.
-  - **Not affected:** the app configures no proxy (CVE-2026-123871, -144275),
-    parses no PEM keys (CVE-2026-143948), runs no `net.Server` in a Worker
-    (CVE-2026-143949), does not enable the Permission Model (CVE-2026-123829,
-    -106071, -123873), and does not refuse connections in a `connection` handler
-    (CVE-2026-144283).
-- **How to check:** the same CloudWatch log line as the October entry.
-- **Revisit:** On each dependency update. Remove this entry once AWS's Node 24 SSR
-  runtime is confirmed to be on 24.24.0 or later.
+    TLS listener and no HTTP/2 server. Amplify Hosting's CloudFront distribution
+    terminates TLS in front of it. The app does not use `http2`, `tls`,
+    `https.Agent`, SNI contexts, PSK, CRLs or session caches directly.
+  - **TLS client issues (CVE-2026-143943, -144276, -144277):** the server's
+    outbound HTTPS goes only to fixed, first-party hosts: the payment-portal backend
+    (SigV4-signed), Microsoft Entra ID, and the AWS credential endpoints used for
+    signing. It never connects to user-supplied hosts or IP literals.
+  - **Not affected:** the app configures no proxy (CVE-2026-144275), parses no PEM
+    keys (CVE-2026-143948), runs no `net.Server` in a Worker (CVE-2026-143949), does
+    not enable the Permission Model (CVE-2026-123873), and does not refuse
+    connections in a `connection` handler (CVE-2026-144283).
+- **How to check:** run the runtime patch check in the `@types/node` entry.
+- **Revisit:** On each dependency update. Remove this entry once the check shows
+  only `v24.24.0` or later.
 
 <!-- Format:
 ### <advisory-id> — <package>@<version> (<severity>)
@@ -381,4 +371,4 @@ enough context that the next person doesn't have to re-derive the decision.
   and the Excel export works. Re-test export when this override changes.
 - **Remove when:** `exceljs` publishes a release that depends on `uuid >= 11.1.1`.
   Drop the override then, rather than moving it to a newer `uuid` major.
-  Re-confirmed 2026-10-21: `exceljs` latest is still `4.4.0`.
+  Re-confirmed 2026-12-09: `exceljs` latest is still `4.4.0`.
