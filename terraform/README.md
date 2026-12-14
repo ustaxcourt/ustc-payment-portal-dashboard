@@ -120,7 +120,11 @@ On 2026-10-22, stg and prod reached that state only after applying the PAY-331 (
 `NEXTAUTH_URL`) and PAY-385 (SSR compute role and its API invoke policy) changes
 that had been merged to `main` but never applied there.
 
-Terraform is pinned to `~> 1.17.0` for security, not features: 1.17.0 is built with
+The root modules and CI pin Terraform to exactly `1.17.2`, and the AWS provider to
+exactly `6.74.0`, while HashiCorp investigates a CI security incident (HCSEC-2026-64).
+See `docs/dependency-caveats.md`. The shared modules keep `~> 1.17.0`.
+
+The 1.17 minimum is for security, not features: 1.17.0 is built with
 Go 1.26.10, which stops trusting certificates from a set of compromised eMudhra
 intermediate CAs ([CVE-2026-111943](https://github.com/hashicorp/terraform/releases/tag/v1.17.0)).
 That covers every TLS connection the CLI makes, including the provider registry

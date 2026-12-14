@@ -221,6 +221,29 @@ enough context that the next person doesn't have to re-derive the decision.
   the failure persists on a later release, report it upstream to
   `aws/aws-sdk-js-crypto-helpers`.
 
+### hashicorp/aws 6.74.0 → 6.75.0 and Terraform 1.17.2 → 1.17.3 — held back (2026-12-14)
+
+- **Current:** AWS provider `6.74.0` (2026-11-23) and Terraform CLI `1.17.2`
+  (2026-11-11), both pinned exactly in the root modules (`terraform/bootstrap`,
+  `terraform/environments/{dev,stg,prod}`) and in `TF_VERSION` in
+  `.github/workflows/terraform-plan.yml`. **Available latest:** provider `6.75.0`
+  (2026-12-03), CLI `1.17.3` (2026-12-02).
+- **Reason:** [HCSEC-2026-64](https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems-updated-december-11-2026/78844)
+  reports malicious activity in HashiCorp's CI systems, found on 2026-12-05, and is
+  still being investigated. HashiCorp says it found no unauthorized release signing
+  from 2026-12-04 to 2026-12-08 and has verified its released binaries. Until the
+  investigation is complete, it asks customers to "temporarily avoid automated
+  upgrades of Terraform, providers, and other HashiCorp software". Both latest
+  releases were published just before that review window, and the bulletin does
+  not say whether they were checked. The previous releases came out before the
+  incident, so we hold at those. The exact CLI pin also stops CI's `TF_VERSION`
+  from picking up a new patch release on its own.
+- **Plan:** Move to the latest provider and CLI once HashiCorp closes the
+  investigation or confirms those releases are clean. When you do, regenerate the
+  four `.terraform.lock.hcl` files with `terraform providers lock` for
+  `darwin_arm64`, `darwin_amd64`, `linux_amd64` and `windows_amd64`. The modules still allow `~> 6.0` and `~> 1.17.0`, so only
+  the root pins and `TF_VERSION` need to change.
+
 <!-- Format:
 ### <package> <current> → <available> — deferred (<date>)
 
