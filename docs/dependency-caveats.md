@@ -27,9 +27,9 @@ enough context that the next person doesn't have to re-derive the decision.
 
 ## Deferred upgrades
 
-### next 15.5.29 → 16.5.1 — deferred as a migration (2026-07-27, reason revised 2026-12-09)
+### next 15.5.31 → 16.5.3 — deferred as a migration (2026-07-27, reason revised 2026-12-09, re-confirmed 2026-12-29)
 
-- **Current:** `15.5.29` (pinned exactly, not a range). **Available latest:** `16.5.1`.
+- **Current:** `15.5.31` (pinned exactly, not a range). **Available latest:** `16.5.3`.
 - **Reason:** Moving to Next 16 is a migration, not a dependency bump, so it is too
   big for a dependency-update ticket. Amplify Hosting now supports it (see History),
   but three things have to be changed and verified on an Amplify build:
@@ -47,8 +47,8 @@ enough context that the next person doesn't have to re-derive the decision.
     16.2 and later, and `revalidateTag` semantics differ.
   - The TypeScript 7 deferral below is tied to Next 15's `next.config.ts` loader, so
     it should be re-tested in the same change.
-- **Plan:** Do the migration under its own ticket (to be cut; PO to be notified),
-  targeting 16.2 or later as Amplify recommends, and verify it on a branch preview
+- **Plan:** Do the migration under its own ticket
+  ([PAY-520](https://ustaxcourt-team.atlassian.net/browse/PAY-520)), targeting 16.2 or later as Amplify recommends, and verify it on a branch preview
   build before merging. Until then the pin stays exact rather than `^15` so the
   major cannot drift in through a lockfile refresh, and 15.5.x security patches are
   taken promptly (see Note). **This pin is contingent on the Amplify hosting
@@ -63,11 +63,12 @@ enough context that the next person doesn't have to re-derive the decision.
   - **2026-12-09:** that reason no longer holds. The Amplify support page now says
     Amplify "supports Next.js through a single adapter that works across all
     supported Next.js versions (15.5.15 and later, with 16.2 and later
-    recommended)." Re-scoped to the migration described above. `15.5.29` is still
-    the newest 15.5.x (the `backport` dist-tag).
+    recommended)." Re-scoped to the migration described above.
 - **Note:** Staying on 15.x is not the same as staying still. Patch releases on
   the 15.5 line should continue to be taken promptly while Next 16 remains
-  deferred.
+  deferred. Because the pin is exact, `npm outdated` never shows a newer 15.5.x, and
+  `npm audit` can miss advisories published only on the Next.js repository. Check
+  `npm view next dist-tags.backport` on each dependency update.
   - **15.5.28 (2026-10-14, PAY-494):** GHSA-2464-fhr4-w9xw (critical,
     unauthenticated RCE in the Image Optimization API when processing SVGs) and
     GHSA-p3m5-59mp-jv5r (high, App Router Server Actions DoS). This app is in scope
@@ -89,12 +90,34 @@ enough context that the next person doesn't have to re-derive the decision.
       in scope**. No route handler sets `runtime = "edge"`. The session cookie is
       set by the NextAuth handler on the Node runtime, and `src/middleware.ts` only
       reads it.
+  - **15.5.31 (2026-12-29, PAY-524):** eight advisories (five high, three moderate),
+    published 2026-12-15. `npm audit` listed none of them against `next@15.5.29` on
+    2026-12-28. No vulnerable path was found in this app:
+    - GHSA-4f2j-f7g9-g3gf (high, credential disclosure through Server Action
+      redirects): the app has no Server Actions.
+    - GHSA-rq6j-fh97-5944 (high, `distDir` inside a public folder): `distDir` is not
+      set.
+    - GHSA-88fg-wmqf-r2vf (high, DoS through `HEAD` on streaming route handlers): no
+      route handler streams a response.
+    - GHSA-8887-pcm3-cj28 (high, image optimizer DoS through a crafted TIFF): needs a
+      same-origin route that serves attacker-controlled bytes, and the app has none.
+      `/_next/image` itself is reachable without login.
+    - GHSA-7v27-pfr2-q832 (high, image optimizer DoS through a remote PNG):
+      `images.remotePatterns` is not set.
+    - GHSA-v7pf-f7p7-pj9g (moderate, XSS through link prefetch): on Next 15 it needs
+      `experimental.clientSegmentCache`, which is not enabled.
+    - GHSA-v3w4-h9c5-whmh (moderate, middleware bypass through repeated query
+      parameters): the `src/middleware.ts` matcher has no query conditions.
+    - GHSA-ccxq-p9j9-rxm5 (moderate, font downloads under Turbopack):
+      `src/app/layout.tsx` uses `next/font/google`, but neither `next dev` nor
+      `next build` runs with Turbopack here. Re-check with the Next 16 migration, which
+      makes Turbopack the default.
 
-### typescript 5.9.3 → 7.0.2 — deferred (2026-09-17, re-confirmed 2026-12-09)
+### typescript 5.9.3 → 7.1.2 — deferred (2026-09-17, re-confirmed 2026-12-29)
 
-- **Current:** `^5.9.3`. **Available latest:** `7.0.2`.
+- **Current:** `^5.9.3`. **Available latest:** `7.1.2`.
 - **Reason:** TypeScript 7 is the native port, and it breaks `next build` on
-  Next 15.5 (first seen on 15.5.25, still failing on 15.5.29). `tsc --noEmit` and the full unit suite both pass on 7.0.2, so the
+  Next 15.5 (first seen on 15.5.25, still failing on 15.5.31). `tsc --noEmit` and the full unit suite both pass on 7.0.2, so the
   app's own types are fine — but Next loads `next.config.ts` through the TypeScript
   compiler API, and against 7.x that path throws:
 
@@ -112,17 +135,19 @@ enough context that the next person doesn't have to re-derive the decision.
   proceeds to compile.
 
 - **Re-checked 2026-11-09 and 2026-12-09:** Same failure on `next@15.5.29` with
-  `typescript@7.0.2` (still the latest). Re-test it as part of the Next 16
-  migration above.
+  `typescript@7.0.2`.
+
+- **Re-checked 2026-12-29:** Same failure on `next@15.5.31` with `typescript@7.1.2`.
+  Re-test it as part of the Next 16 migration above.
 
 - **Plan:** Revisit when Next.js supports the TypeScript 7 compiler API for
   `next.config.ts` loading. Tied to the Next 16 entry above: check both together,
   and re-test with `npm run build`, not just `npm run tsc` — a passing typecheck
   hides this failure entirely.
 
-### @types/node 24.19.4 → 26.6.11 — deferred (2026-09-17, re-confirmed 2026-12-09)
+### @types/node 24.19.5 → 26.6.12 — deferred (2026-09-17, re-confirmed 2026-12-29)
 
-- **Current:** `^24.19.4` (resolves to `24.19.4`). **Available latest:** `26.6.11`.
+- **Current:** `^24.19.5` (resolves to `24.19.5`). **Available latest:** `26.6.12`.
 - **Reason:** `@types/node` majors track Node.js majors. This app runs Node 24 —
   `.nvmrc` pins `24.24.0`, `package.json` `engines` requires
   `>=24.24.0 <25.0.0`, and CI resolves its Node version from `.nvmrc`.
@@ -178,7 +203,7 @@ enough context that the next person doesn't have to re-derive the decision.
 - **Plan:** Bump in lockstep with the Node runtime, not on its own. When this app
   moves to Node 26, move `@types/node` with it in the same change.
 
-### traverse 0.3.9 → 0.3.10 — held back via override (2026-10-15, re-confirmed 2026-12-09)
+### traverse 0.3.9 → 0.3.10 — held back via override (2026-10-15, re-confirmed 2026-12-29)
 
 - **Current:** `0.3.9` (forced by `package.json` `overrides`). **Available latest
   in range:** `0.3.10`.
@@ -191,44 +216,18 @@ enough context that the next person doesn't have to re-derive the decision.
   `chainsaw`. Re-test the Excel export when this override changes.
 - **Remove when:** an advisory is published against `traverse` 0.3.x, or
   `exceljs` stops depending on `unzipper@0.10`. Re-run `npm audit` on each
-  dependency update to catch the first case. Re-confirmed 2026-12-09: `0.3.10` is
+  dependency update to catch the first case. Re-confirmed 2026-12-29: `0.3.10` is
   still the newest 0.3.x, `npm audit` reports nothing for `traverse`, and
   `exceljs` is still `4.4.0` on `unzipper@^0.10.11`.
 
-### @aws-crypto/sha256-js 5.2.0 → 6.0.0 — deferred (2026-12-09)
-
-- **Current:** `^5.2.0`. **Available latest:** `6.0.0` (published 2026-12-08).
-- **Reason:** `6.0.0` breaks `next build`. `npm run tsc`, the full unit suite
-  (including `src/lib/paymentPortalApi.test.ts`, which signs real requests with
-  mocked credentials) and a direct hash/HMAC comparison against `node:crypto` all
-  pass on 6.0.0, but the production build fails in webpack's module hashing:
-
-  ```text
-  TypeError: Cannot read properties of undefined (reading 'length')
-      at WasmHash._updateWithBuffer (node_modules/next/dist/compiled/webpack/bundle5.js)
-  Next.js build worker exited with code: 1
-  ```
-
-  Verified by bisecting on an otherwise identical tree: the build succeeds on
-  `5.2.0` and fails on `6.0.0`, reproducibly. The only change listed in the 6.0.0
-  changelog is "pin @aws-sdk/types & tslib to minor". In practice that nests old
-  copies under `@aws-crypto/sha256-js` and `@aws-crypto/util`: `@aws-sdk/types@3.413.0`,
-  `@smithy/types@2.12.0` and `tslib@2.6.3`, next to the app's `@aws-sdk/types@3.975.x`
-  and `tslib@2.9.x`. 5.2.0 has no published advisories, so staying on it costs nothing
-  for now.
-- **Plan:** Re-test with `npm run build`, not just `npm run tsc`, when a 6.0.x patch
-  or 6.1 ships, or when the Next 16 migration is done (it changes the bundler). If
-  the failure persists on a later release, report it upstream to
-  `aws/aws-sdk-js-crypto-helpers`.
-
-### hashicorp/aws 6.74.0 → 6.75.0 and Terraform 1.17.2 → 1.17.3 — held back (2026-12-14)
+### hashicorp/aws 6.74.0 → 6.75.0 and Terraform 1.17.2 → 1.17.3 — held back (2026-12-14, re-confirmed 2026-12-29)
 
 - **Current:** AWS provider `6.74.0` (2026-11-23) and Terraform CLI `1.17.2`
   (2026-11-11), both pinned exactly in the root modules (`terraform/bootstrap`,
   `terraform/environments/{dev,stg,prod}`) and in `TF_VERSION` in
   `.github/workflows/terraform-plan.yml`. **Available latest:** provider `6.75.0`
   (2026-12-03), CLI `1.17.3` (2026-12-02).
-- **Reason:** [HCSEC-2026-64](https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems-updated-december-11-2026/78844)
+- **Reason:** [HCSEC-2026-64](https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems-updated-december-17-2026/78844)
   reports malicious activity in HashiCorp's CI systems, found on 2026-12-05, and is
   still being investigated. HashiCorp says it found no unauthorized release signing
   from 2026-12-04 to 2026-12-08 and has verified its released binaries. Until the
@@ -238,6 +237,11 @@ enough context that the next person doesn't have to re-derive the decision.
   not say whether they were checked. The previous releases came out before the
   incident, so we hold at those. The exact CLI pin also stops CI's `TF_VERSION`
   from picking up a new patch release on its own.
+- **Re-checked 2026-12-29:** still held. The bulletin (last updated 2026-12-17) now says
+  Terraform and its providers were verified as authentic, but it names no versions, its
+  release-signing review covers only 2026-12-04 to 2026-12-12, and the advice to avoid
+  automated upgrades has not been withdrawn. `6.75.0` and `1.17.3` were still the latest
+  releases on 2026-12-28.
 - **Plan:** Move to the latest provider and CLI once HashiCorp closes the
   investigation or confirms those releases are clean. When you do, regenerate the
   four `.terraform.lock.hcl` files with `terraform providers lock` for
@@ -261,9 +265,9 @@ enough context that the next person doesn't have to re-derive the decision.
 - **Reason it can't be fixed now:** These four advisories together cover
   `postcss <= 8.5.22`. Our direct dependency tree is already clear —
   `@tailwindcss/postcss` resolves a patched PostCSS version. The flagged copy
-  remains vendored inside `next@15.5.29` at
+  remains vendored inside `next@15.5.31` at
   `node_modules/next/node_modules/postcss` (still `8.4.31`). We do not control that
-  pin. The only remediation offered by `npm audit` is upgrading to `next@16.5.1`,
+  pin. The only remediation offered by `npm audit` is upgrading to `next@16.5.3`,
   which is currently deferred (see Deferred upgrades). This is also the only reason
   `npm audit` still lists `next` itself (moderate): GHSA-4jqv-mc3x-m676 and
   GHSA-mcj8-r9mp-w47p (SSG/ISR cache poisoning) were resolved by the move to
@@ -273,13 +277,14 @@ enough context that the next person doesn't have to re-derive the decision.
   and does not process user-supplied stylesheets.
 - **Revisit:** Re-test whenever a new 15.5.x patch is released or when the
   deferred Next 16 upgrade is revisited. Remove this entry once Next ships a
-  patched bundled PostCSS version. Re-confirmed 2026-12-09: still `8.4.31` in
-  `next@15.5.29`.
+  patched bundled PostCSS version. Re-confirmed 2026-12-29: still `8.4.31` in
+  `next@15.5.31`.
 
-### GHSA-2756-j7rr-9464 — unzipper@0.10.14 (high) (2026-12-09)
+### GHSA-2756-j7rr-9464 — unzipper@0.10.14 (high) (2026-12-09, re-confirmed 2026-12-29)
 
 - **Advisory:** "unzipper: Zip Slip Arbitrary File Write via Sibling-Prefix Path
-  Validation Bypass". Affects `unzipper <= 0.12.3`; fixed in `0.12.4`.
+  Validation Bypass". Affects `unzipper <= 0.12.4`; fixed in `0.12.5`.
+  (The range was widened after 2026-12-09, when it listed `0.12.4` as the fix.)
 - **Reason it can't be fixed now:** `unzipper` reaches us only through `exceljs`.
   `exceljs@4.4.0` is the latest release (unchanged since December 2024) and depends
   on `unzipper@^0.10.11`, which cannot reach a fix. The only remediation `npm audit`
@@ -311,24 +316,8 @@ enough context that the next person doesn't have to re-derive the decision.
   - `grep -oE 'new Worker\(new URL\([^)]*\)' .next/server/app/page.js` shows
     `c.u(<id>)` with that same chunk id. It is the only reference to the chunk.
 - **Revisit:** On each dependency update. Remove this entry when `exceljs`
-  releases on `unzipper >= 0.12.4`, or when it is replaced (an evaluation of a
+  releases on `unzipper >= 0.12.5`, or when it is replaced (an evaluation of a
   maintained Excel library needs a ticket; PO to be notified).
-
-### GHSA-c6wh-w8c3-cv3g — glob@7.2.3 (moderate) (2026-12-09)
-
-- **Advisory:** "Glob: Absolute `ignore` pattern silently bypassed when
-  `root`/`cwd` path contains braces". Affects `glob <= 14.0.5`; fixed in `14.0.6`.
-- **Reason it can't be fixed now:** `glob@7.2.3` reaches us only through
-  `exceljs@4.4.0`: `archiver@5` → `archiver-utils` → `glob`, and `unzipper@0.10` →
-  `fstream@1` → `rimraf@2` → `glob`. The fix is seven majors away, and `archiver-utils@2`/`rimraf@2`
-  use the `glob@7` callback API, so an override would break them. `npm audit`
-  again offers only `exceljs@1.7.0`.
-- **Mitigation:** The vulnerable path needs a filesystem glob with an absolute
-  `ignore` pattern under a `root` or `cwd` that contains braces. The app never
-  globs the filesystem: `exceljs` builds workbooks in memory in the browser worker,
-  and `archiver`'s directory-globbing helpers are not called. The same server-build
-  copy described in the `unzipper` entry applies, and it is never loaded.
-- **Revisit:** Together with the `unzipper` entry above.
 
 ### Node.js December 2026 security release — node@<24.24.0 on the Amplify SSR runtime (high) (2026-12-09)
 
@@ -394,4 +383,4 @@ enough context that the next person doesn't have to re-derive the decision.
   and the Excel export works. Re-test export when this override changes.
 - **Remove when:** `exceljs` publishes a release that depends on `uuid >= 11.1.1`.
   Drop the override then, rather than moving it to a newer `uuid` major.
-  Re-confirmed 2026-12-09: `exceljs` latest is still `4.4.0`.
+  Re-confirmed 2026-12-29: `exceljs` latest is still `4.4.0`.

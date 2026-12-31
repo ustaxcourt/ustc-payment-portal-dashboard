@@ -163,14 +163,18 @@ test.describe("dashboard accessibility", () => {
         await button.click();
 
         // Next's route announcer is also a role="alert", so match on text.
-        await expect(
-          page
-            .getByRole("alert")
-            .filter({ hasText: "Downloads are limited to 50,000 transactions" }),
-        ).toBeVisible();
+        const toast = page
+          .getByRole("alert")
+          .filter({ hasText: "Downloads are limited to 50,000 transactions" });
+        await expect(toast).toBeVisible();
         await expect(
           page.getByRole("button", { name: "Dismiss notification" }),
         ).toBeVisible();
+        await toast.evaluate((element) =>
+          Promise.all(
+            element.getAnimations().map((animation) => animation.finished),
+          ),
+        );
       },
     });
   });
